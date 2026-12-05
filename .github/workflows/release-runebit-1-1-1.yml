@@ -1,0 +1,67 @@
+name: Runebit v1.1.1
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/release-runebit-1-1-1.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: runebit-release-1-1-1
+jobs:
+  publish:
+    if: github.repository == 'laller123/runebit-updates' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: 1.1.1
+    steps:
+      - name: Show the release version on the home screen and publish
+        shell: bash
+        run: |
+          set -euo pipefail
+          if gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then exit 0; fi
+          gh release download v1.1.0 --repo "$GITHUB_REPOSITORY" --pattern 'Runebit-1.1.0.zip' --output base.zip
+          echo '7b99db5222fabdf7b28017026696a893ba8db40fb178037a2d746b2cee32b9c2  base.zip' | sha256sum --check
+          mkdir game
+          unzip -q base.zip -d game
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          from html.parser import HTMLParser
+          version = os.environ['VERSION']
+          def insert_after(path, anchor, addition):
+              page = Path(path)
+              source = page.read_bytes()
+              assert source.count(anchor) == 1, path
+              newline = b'\r\n' if b'\r\n' in source else b'\n'
+              page.write_bytes(source.replace(anchor, anchor + newline + addition, 1))
+          insert_after('game/index.html',
+              b'        <button id="homeFullscreen" type="button" aria-pressed="false">Schermo intero</button>',
+              f'        <small class="home-version" data-game-version>Versione {version}</small>'.encode())
+          insert_after('game/style.css',
+              b'.home-identity p{margin:12px 0 25px;color:#e8d9bf;font:.92rem/1.35 monospace;letter-spacing:.23em;text-transform:uppercase}',
+              b'.home-version{display:block;width:fit-content;margin-top:12px;padding:4px 8px;border:1px solid #806b4e;background:#17172a;color:#e8d9bf;font:.8rem/1.25 monospace}')
+          class HomeVersion(HTMLParser):
+              def __init__(self):
+                  super().__init__()
+                  self.home = False
+                  self.label = False
+                  self.versions = []
+              def handle_starttag(self, tag, attrs):
+                  if tag == 'section': self.home = dict(attrs).get('id') == 'home'
+                  if tag == 'small' and self.home: self.label = 'data-game-version' in dict(attrs)
+              def handle_endtag(self, tag):
+                  if tag == 'small': self.label = False
+                  if tag == 'section': self.home = False
+              def handle_data(self, data):
+                  if self.label: self.versions.append(data)
+          home = HomeVersion()
+          home.feed(Path('game/index.html').read_text(encoding='utf-8'))
+          assert home.versions == [f'Versione {version}'], home.versions
+          PY
+          (cd game && zip -qr "../Runebit-$VERSION.zip" .)
+          { printf '%s\n' "$VERSION"; sha256sum "Runebit-$VERSION.zip" | cut -d ' ' -f 1; } > versione.txt
+          gh release create "v$VERSION" "Runebit-$VERSION.zip" versione.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest --title "Runebit v$VERSION" --notes 'La home mostra il numero di versione del gioco installato, sotto il pulsante Schermo intero.'
