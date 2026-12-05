@@ -860,5 +860,5 @@ jobs:
           if ($null -eq $resource) { throw 'Missing game resource.' }
           try { if ((Get-FileHash -InputStream $resource).Hash -ne $digest) { throw 'Embedded game differs.' } }
           finally { $resource.Dispose() }
-          gh release create $release $asset $pack versione.txt --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --latest --title "Runebit $release" --notes 'Cinque cornici Smalto araldico con colori e stemmi distinti, più il Sigillo gotico per i Boss. Cornici integrate nell’archivio, nel mazzo, nella mano e sulla plancia.'
+          gh release create $release $asset $pack versione.txt --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --latest --title "Runebit $release" --notes 'Cinque cornici Smalto araldico con colori e stemmi distinti, più il Sigillo gotico per i Boss. Cornici integrate in archivio, mazzo, mano e plancia.'
           if ($LASTEXITCODE -ne 0) { throw 'GitHub publication failed.' }
