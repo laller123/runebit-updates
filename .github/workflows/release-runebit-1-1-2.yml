@@ -1,0 +1,84 @@
+name: Runebit v1.1.2 artwork release
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/release-runebit-1-1-2.yml'
+      - '.github/runebit/art-1.1.2/**'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: runebit-release-1-1-2
+jobs:
+  publish:
+    if: github.repository == 'laller123/runebit-updates' && github.ref == 'refs/heads/main'
+    runs-on: windows-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GAME_VERSION: 1.1.2
+    steps:
+      - name: Test the distinct artwork and publish both Windows assets
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $release = "v$env:GAME_VERSION"
+          $asset = "Runebit-$env:GAME_VERSION-Windows.exe"
+          $existing = & gh release view $release --repo $env:GITHUB_REPOSITORY --json tagName --jq .tagName 2>$null
+          if ($LASTEXITCODE -eq 0 -and $existing -eq $release) { return }
+          $build = Join-Path $env:RUNNER_TEMP 'runebit-art'
+          New-Item -ItemType Directory -Path $build | Out-Null
+          Set-Location -LiteralPath $build
+          gh release download v1.1.1 --repo $env:GITHUB_REPOSITORY --pattern 'Runebit-1.1.1.zip' --output base.zip
+          if ($LASTEXITCODE -ne 0) { throw 'Base download failed.' }
+          if ((Get-FileHash -LiteralPath 'base.zip').Hash -ne '824bfe5028349f37f6249e93a1d86306c6e9212fcd32b19f9728a883e34ab4d0') { throw 'Base digest mismatch.' }
+          $overlayPath = Join-Path $build 'overlay.zip'
+          $overlayStream = [IO.File]::Create($overlayPath)
+          try {
+              foreach ($i in 0..7) {
+                  $part = 'part-{0:D2}' -f $i
+                  $uri = "https://raw.githubusercontent.com/$env:GITHUB_REPOSITORY/$env:GITHUB_SHA/.github/runebit/art-1.1.2/$part"
+                  curl.exe --fail --silent --show-error --location $uri --output $part
+                  if ($LASTEXITCODE -ne 0) { throw "Artwork part $i could not be downloaded." }
+                  $bytes = [IO.File]::ReadAllBytes((Join-Path $build $part))
+                  $overlayStream.Write($bytes,0,$bytes.Length)
+              }
+          } finally { $overlayStream.Dispose() }
+          if ((Get-FileHash -LiteralPath $overlayPath).Hash -ne '3E5C4ECAB7D3B07815B7A49C78023F55152BCE379199FDD1DCF263FE63CD28E5') { throw 'Artwork digest mismatch.' }
+          $game = Join-Path $build 'game'
+          [IO.Compression.ZipFile]::ExtractToDirectory((Join-Path $build 'base.zip'),$game)
+          [IO.Compression.ZipFile]::ExtractToDirectory($overlayPath,$game,$true)
+          Push-Location -LiteralPath $game
+          try {
+              & node check.mjs
+              if ($LASTEXITCODE -ne 0) { throw 'Game tests failed.' }
+          } finally { Pop-Location }
+          Move-Item -LiteralPath (Join-Path $game 'check.mjs') -Destination $build
+          $windows = Join-Path $game 'windows'
+          Move-Item -LiteralPath (Join-Path $windows 'Launcher.cs'),(Join-Path $windows 'Updates.cs') -Destination $build
+          [IO.Directory]::Delete($windows)
+          $pack = "Runebit-$env:GAME_VERSION.zip"
+          [IO.Compression.ZipFile]::CreateFromDirectory($game,(Join-Path $build $pack),[IO.Compression.CompressionLevel]::Optimal,$false)
+          $digest = (Get-FileHash -LiteralPath $pack).Hash.ToLowerInvariant()
+          [IO.File]::WriteAllLines((Join-Path $build 'versione.txt'),[string[]]@($env:GAME_VERSION,$digest),[Text.Encoding]::ASCII)
+          $defaults = @"
+          internal static class ReleaseDefaults {
+              internal const string Repository = "https://github.com/$env:GITHUB_REPOSITORY";
+              internal const string Version = "$env:GAME_VERSION";
+          }
+          "@
+          [IO.File]::WriteAllText((Join-Path $build 'ReleaseDefaults.cs'),$defaults)
+          $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+          & $csc /nologo /target:exe /define:RUNEBIT_GITHUB_RELEASE "/out:$asset" "/resource:$pack,Sigilli.Game" /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll Launcher.cs Updates.cs ReleaseDefaults.cs
+          if ($LASTEXITCODE -ne 0) { throw 'Launcher compilation failed.' }
+          $launcherPath = Join-Path $build $asset
+          & $launcherPath --help
+          if ($LASTEXITCODE -ne 0) { throw 'Executable smoke test failed.' }
+          $assembly = [Reflection.Assembly]::Load([IO.File]::ReadAllBytes($launcherPath))
+          $resource = $assembly.GetManifestResourceStream('Sigilli.Game')
+          if ($null -eq $resource) { throw 'Missing game resource.' }
+          try { if ((Get-FileHash -InputStream $resource).Hash -ne $digest) { throw 'Embedded game differs.' } }
+          finally { $resource.Dispose() }
+          gh release create $release $asset $pack versione.txt --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --latest --title "Runebit $release" --notes '16 nuove illustrazioni pixel art, di cui 11 per le trappole. Ognuna delle 113 carte ha la propria immagine. Include eseguibile Windows autonomo e patch automatica.'
+          if ($LASTEXITCODE -ne 0) { throw 'GitHub publication failed.' }
