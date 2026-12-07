@@ -913,5 +913,5 @@ jobs:
           if ($null -eq $resource) { throw 'Missing game resource.' }
           try { if ((Get-FileHash -InputStream $resource).Hash -ne $digest) { throw 'Embedded game differs.' } }
           finally { $resource.Dispose() }
-          gh release create $release $asset $pack versione.txt --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --latest --title "Runebit $release" --notes 'Nomi delle carte in fondo alla cornice nell’Archivio e in mano. Sui mostri il nome compare subito sotto Attacco e Difesa.'
+          gh release create $release $asset $pack versione.txt --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --latest --title "Runebit $release" --notes 'Nomi delle carte in fondo alla cornice in Archivio e in mano. Sui mostri il nome compare subito sotto Attacco e Difesa.'
           if ($LASTEXITCODE -ne 0) { throw 'GitHub publication failed.' }
