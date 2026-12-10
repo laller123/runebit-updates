@@ -1133,5 +1133,5 @@ jobs:
           if ($null -eq $resource) { throw 'Missing game resource.' }
           try { if ((Get-FileHash -InputStream $resource).Hash -ne $digest) { throw 'Embedded game differs.' } }
           finally { $resource.Dispose() }
-          gh release create $release $asset $pack versione.txt --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --latest --title "Runebit $release" --notes 'Pannello Risorse più grande con icone in pixel art e comandi del turno subito sotto. Il cursore ridimensiona il blocco dall’80% al 140% e salva la preferenza. Il riquadro Mossa mostra costi, bersagli validi e motivi di blocco. Le risposte delle Trappole indicano la mossa che le ha attivate.'
+          gh release create $release $asset $pack versione.txt --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --latest --title "Runebit $release" --notes 'Pannello Risorse più grande con icone in pixel art e comandi del turno subito sotto. Il cursore ridimensiona il blocco tra 80% e 140% e salva la preferenza. Il riquadro Mossa mostra costi, bersagli validi e motivi di blocco. Le risposte delle Trappole indicano la mossa che le ha attivate.'
           if ($LASTEXITCODE -ne 0) { throw 'GitHub publication failed.' }
